@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Ma Collection Numismatique</title>
+  <style>
+    :root {
+      --bg: #f8fafc; --surface: #ffffff; --text: #0f172a; --muted: #64748b;
+      --border: #e2e8f0; --accent: #b45309; --accent-light: #fef3c7;
+      --owned: #15803d; --owned-bg: #dcfce7; --missing: #b91c1c; --missing-bg: #fee2e2;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--text); line-height: 1.5; }
+    header { background: var(--surface); border-bottom: 1px solid var(--border); padding: 2rem 1rem; text-align: center; }
+    header h1 { font-size: 1.8rem; margin-bottom: 0.5rem; }
+    .stats { display: flex; justify-content: center; gap: 1.5rem; color: var(--muted); font-size: 0.95rem; flex-wrap: wrap; }
+    .stats strong { color: var(--text); }
+    .container { max-width: 1200px; margin: 0 auto; padding: 1.5rem 1rem; }
+    .controls { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 0.75rem; margin-bottom: 1.5rem; background: var(--surface); padding: 1rem; border-radius: 10px; border: 1px solid var(--border); }
+    input, select { width: 100%; padding: 0.6rem 0.8rem; border: 1px solid var(--border); border-radius: 6px; font-size: 0.95rem; background: var(--bg); }
+    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 1.25rem; }
+    .card { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; overflow: hidden; cursor: pointer; transition: transform 0.15s, box-shadow 0.15s; display: flex; flex-direction: column; }
+    .card:hover { transform: translateY(-3px); box-shadow: 0 10px 15px -3px rgba(0,0,0,0.08); }
+    .card-img { height: 190px; background: #f1f5f9; display: flex; align-items: center; justify-content: center; position: relative; overflow: hidden; }
+    .card-img img { width: 100%; height: 100%; object-fit: contain; padding: 8px; }
+    .no-img { color: var(--muted); font-size: 0.85rem; }
+    .badge { position: absolute; top: 8px; right: 8px; font-size: 0.75rem; font-weight: 600; padding: 0.2rem 0.55rem; border-radius: 99px; }
+    .badge.owned { background: var(--owned-bg); color: var(--owned); }
+    .badge.missing { background: var(--missing-bg); color: var(--missing); }
+    .card-body { padding: 1rem; flex: 1; display: flex; flex-direction: column; gap: 0.35rem; }
+    .card-title { font-weight: 700; font-size: 1.05rem; }
+    .card-meta { font-size: 0.85rem; color: var(--muted); }
+    .card-loc { margin-top: auto; padding-top: 0.6rem; font-size: 0.8rem; color: var(--accent); font-weight: 500; }
+
+    /* Modale */
+    dialog { border: none; border-radius: 12px; max-width: 650px; width: 92%; margin: auto; padding: 0; box-shadow: 0 25px 50px -12px rgba(0,0,0,0.25); }
+    dialog::backdrop { background: rgba(15, 23, 42, 0.6); }
+    .modal-header { padding: 1rem 1.25rem; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; }
+    .close-btn { background: none; border: none; font-size: 1.5rem; cursor: pointer; color: var(--muted); }
+    .modal-body { padding: 1.25rem; display: grid; gap: 1rem; }
+    .modal-img { max-height: 280px; width: 100%; object-fit: contain; background: #f1f5f9; border-radius: 8px; padding: 8px; }
+    .detail-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 0.75rem; font-size: 0.92rem; }
+    .detail-item span { display: block; font-size: 0.78rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.03em; }
+    .links { display: flex; gap: 0.5rem; flex-wrap: wrap; margin-top: 0.5rem; }
+    .link-btn { display: inline-block; padding: 0.45rem 0.85rem; background: var(--accent-light); color: var(--accent); text-decoration: none; border-radius: 6px; font-size: 0.88rem; font-weight: 600; }
+    .link-btn:hover { filter: brightness(0.95); }
+  </style>
+</head>
+<body>
+
+<header>
+  <h1>Ma Collection Numismatique</h1>
+  <div class="stats" id="stats"></div>
+</header>
+
+<div class="container">
+  <div class="controls">
+    <input type="search" id="search" placeholder="Rechercher (pays, série, année, origine...)">
+    <select id="filter-status">
+      <option value="all">Toutes les pièces</option>
+      <option value="owned">Possédées uniquement</option>
+      <option value="missing">Manquantes (recherchées)</option>
+    </select>
+    <select id="filter-country"><option value="">Tous les pays</option></select>
+    <select id="filter-series"><option value="">Toutes les séries</option></select>
+  </div>
+
+  <div class="grid" id="grid"></div>
+</div>
+
+<dialog id="modal">
+  <div class="modal-header">
+    <h2 id="m-title" style="font-size:1.2rem;"></h2>
+    <button class="close-btn" id="m-close">&times;</button>
+  </div>
+  <div class="modal-body" id="m-body"></div>
+</dialog>
+
+<script>
+  const COINS = [{"id": 1, "possedee": true, "date_obtention": "2023-05-14", "origine": "Brocante", "visuel": "", "liens": [{"label": "https://wikipedia.org Wikipédia", "url": "https://numista.com Numista"}, {"label": "1960", "url": "France"}], "pays": "5 Francs Semeuse", "date_frappe": "Classeur 1", "serie": "Hors série", "localisation": "Non rangée"}];
+
+  const grid = document.getElementById('grid');
+  const searchInput = document.getElementById('search');
+  const statusSelect = document.getElementById('filter-status');
+  const countrySelect = document.getElementById('filter-country');
+  const seriesSelect = document.getElementById('filter-series');
+  const modal = document.getElementById('modal');
+
+  const ownedCount = COINS.filter(c => c.possedee).length;
+  const countries = [...new Set(COINS.map(c => c.pays))].sort();
+  const series = [...new Set(COINS.map(c => c.serie))].sort();
+
+  document.getElementById('stats').innerHTML = `
+    <span>Total répertorié : <strong>${COINS.length}</strong></span>
+    <span>Possédées : <strong>${ownedCount}</strong></span>
+    <span>Manquantes : <strong>${COINS.length - ownedCount}</strong></span>
+    <span>Pays : <strong>${countries.length}</strong></span>
+  `;
+
+  countries.forEach(c => countrySelect.add(new Option(c, c)));
+  series.forEach(s => seriesSelect.add(new Option(s, s)));
+
+  function render() {
+    const q = searchInput.value.toLowerCase();
+    const st = statusSelect.value;
+    const co = countrySelect.value;
+    const se = seriesSelect.value;
+
+    const filtered = COINS.filter(c => {
+      if (st === 'owned' && !c.possedee) return false;
+      if (st === 'missing' && c.possedee) return false;
+      if (co && c.pays !== co) return false;
+      if (se && c.serie !== se) return false;
+      if (q) {
+        const hay = `${c.pays} ${c.serie} ${c.date_frappe} ${c.origine} ${c.localisation}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+
+    grid.innerHTML = filtered.map(c => `
+      <article class="card" onclick="openModal(${c.id})">
+        <div class="card-img">
+          ${c.visuel ? `<img src="${c.visuel}" alt="${c.pays} ${c.date_frappe}" loading="lazy">` : `<span class="no-img">Aucun visuel</span>`}
+          <span class="badge ${c.possedee ? 'owned' : 'missing'}">${c.possedee ? 'Possédée' : 'Manquante'}</span>
+        </div>
+        <div class="card-body">
+          <div class="card-title">${c.pays} — ${c.date_frappe}</div>
+          <div class="card-meta">${c.serie}</div>
+          <div class="card-loc">📍 ${c.localisation}</div>
+        </div>
+      </article>
+    `).join('');
+  }
+
+  window.openModal = function(id) {
+    const c = COINS.find(item => item.id === id);
+    if (!c) return;
+    document.getElementById('m-title').textContent = `${c.pays} (${c.date_frappe}) — ${c.serie}`;
+    document.getElementById('m-body').innerHTML = `
+      ${c.visuel ? `<img class="modal-img" src="${c.visuel}" alt="${c.pays} ${c.date_frappe}">` : ''}
+      <div class="detail-list">
+        <div class="detail-item"><span>Statut</span><strong>${c.possedee ? 'Possédée' : 'Non possédée (Recherchée)'}</strong></div>
+        <div class="detail-item"><span>Date d'obtention</span><strong>${c.date_obtention}</strong></div>
+        <div class="detail-item"><span>Origine</span><strong>${c.origine}</strong></div>
+        <div class="detail-item"><span>Localisation inventaire</span><strong>${c.localisation}</strong></div>
+      </div>
+      ${c.liens.length ? `
+        <div>
+          <span style="font-size:0.78rem; color:var(--muted); text-transform:uppercase;">Ressources externes</span>
+          <div class="links">
+            ${c.liens.map(l => `<a class="link-btn" href="${l.url}" target="_blank" rel="noopener">${l.label} ↗</a>`).join('')}
+          </div>
+        </div>
+      ` : ''}
+    `;
+    modal.showModal();
+  };
+
+  document.getElementById('m-close').onclick = () => modal.close();
+  modal.onclick = (e) => { if (e.target === modal) modal.close(); };
+
+  [searchInput, statusSelect, countrySelect, seriesSelect].forEach(el => el.addEventListener('input', render));
+  render();
+</script>
+
+</body>
+</html>
